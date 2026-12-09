@@ -1,1 +1,0 @@
-ALTER TABLE `remote_sessions` ADD `creator` text;

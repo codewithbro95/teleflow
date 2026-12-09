@@ -848,46 +848,6 @@ kbd {
   color: #a2b3a3;
   line-height: 1.7;
 }
-.qr {
-  background: white;
-  padding: 5px;
-  border-radius: 12px;
-  margin: 22px auto;
-  display: block;
-}
-.qr-placeholder {
-  height: 250px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 20px;
-  color: #9fb09a;
-}
-.remote-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  font-size: 12px;
-  color: #bcccb5;
-  margin: 15px 0;
-}
-.copy-link {
-  display: flex;
-  border: 1px solid #475441;
-  border-radius: 8px;
-  overflow: hidden;
-}
-.copy-link input {
-  flex: 1;
-  min-width: 0;
-  background: #192018;
-  border: 0;
-  padding: 12px;
-  font-size: 11px;
-  color: #a9bba2;
-}
 .shortcut-list {
   margin-top: 23px;
 }
@@ -990,173 +950,6 @@ kbd {
   to {
     height: 3px;
   }
-}
-.remote-page {
-  min-height: 100dvh;
-  background:
-    radial-gradient(ellipse at top, #263020 0, transparent 55%), #141a15;
-}
-.remote-page > header {
-  height: 85px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid #323f2b;
-  max-width: 550px;
-  margin: auto;
-  padding: 0 25px;
-}
-.remote-badge {
-  letter-spacing: 2px;
-  font-size: 10px;
-  color: #94aa82;
-}
-.remote-content {
-  max-width: 460px;
-  margin: auto;
-  padding: 30px 23px;
-}
-.connection-pill {
-  font-size: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: #a9b8a1;
-  border: 1px solid #3e4b36;
-  padding: 7px 11px;
-  border-radius: 30px;
-}
-.connection-pill.connected {
-  color: var(--accent);
-}
-.connected .status-dot {
-  background: var(--accent);
-}
-.remote-content h1 {
-  font-size: 31px;
-  font-weight: 600;
-  letter-spacing: -1px;
-  margin: 20px 0 7px;
-}
-.remote-content > p {
-  color: #95a58b;
-  font-size: 13px;
-  margin: 0 0 25px;
-}
-.remote-progress {
-  background: #202a1b;
-  border: 1px solid #3b4b31;
-  border-radius: 12px;
-  padding: 19px;
-  margin: 25px 0;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 17px;
-  color: #c5d3bb;
-  font-size: 13px;
-}
-.remote-progress strong {
-  color: var(--accent);
-  font-size: 15px;
-}
-.remote-progress small {
-  color: #8ea17f;
-  font-size: 12px;
-}
-.remote-progress .progress-track {
-  height: 4px;
-}
-.remote-content fieldset {
-  padding: 0;
-  border: 0;
-  margin: 0;
-  min-width: 0;
-}
-.remote-play {
-  background: var(--accent);
-  color: #26351c;
-  width: 100%;
-  padding: 21px;
-  font-size: 20px;
-  font-weight: 650;
-  gap: 14px;
-  border-radius: 12px;
-}
-.remote-play:hover {
-  background: #c6ff89;
-}
-.remote-nav {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
-  margin: 16px 0 32px;
-}
-.remote-nav button {
-  display: flex;
-  flex-direction: column;
-  padding: 17px 5px;
-  background: #222e1c;
-  border: 1px solid #3c4c32;
-  border-radius: 10px;
-  gap: 9px;
-  color: #c1d2b2;
-}
-.remote-nav span {
-  font-size: 11px;
-  color: #96aa85;
-}
-.remote-options {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin: 28px 0;
-}
-.remote-options button {
-  min-height: 55px;
-  border: 1px solid #3e4f34;
-  background: #202b1a;
-  font-size: 13px;
-}
-.remote-options button[aria-pressed="true"] {
-  color: var(--accent);
-  border-color: #74955a;
-}
-.remote-options button:nth-child(n + 3) {
-  font-size: 18px;
-}
-.remote-options span {
-  font-size: 12px;
-  color: #9fb58e;
-}
-.remote-content .field select {
-  background: #25331d;
-  border-color: #435a33;
-}
-.remote-footnote {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  font-size: 12px !important;
-  padding-top: 13px;
-}
-.remote-error {
-  font-size: 13px;
-  padding: 14px;
-  border: 1px solid #775b32;
-  background: #493b21;
-  line-height: 1.6;
-  border-radius: 8px;
-  color: #eacf9d;
-}
-fieldset:disabled button {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-fieldset:disabled input,
-fieldset:disabled select {
-  opacity: 0.45;
 }
 @media (min-width: 1500px) {
   .workspace {
@@ -1352,9 +1145,6 @@ fieldset:disabled select {
   .reading-guide > span {
     left: 7px;
   }
-  .remote-nav {
-    gap: 8px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   * {
@@ -1375,21 +1165,6 @@ fieldset:disabled select {
 }
 .popout-link:hover {
   background: #2e3430;
-}
-.lan-address input {
-  background: #182117;
-  border: 1px solid #4c5b42;
-  border-radius: 6px;
-  padding: 9px;
-  width: 100%;
-  font-size: 12px;
-}
-.lan-address .field {
-  margin: 10px 0;
-}
-.lan-address button {
-  font-size: 12px;
-  border: 1px solid #4c5b42;
 }
 @media (max-width: 760px) {
   .popout-link {

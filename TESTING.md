@@ -1,5 +1,11 @@
 # Teleflow validation
 
+## Static browser build
+
+- All 28 browser-logic tests passed. The production build exported the studio and pop-out display as static pages.
+- A headless Chrome check served the exported files from a static file server. It verified that an edited script survives reload, the shortcuts dialog opens and closes, and keyboard navigation in the pop-out advances the reader in both windows. The checked flows sent no API or external requests.
+- The earlier phone-remote and Worker checks below are historical.
+
 ## Remote and tracking fixes — 2026-10-09
 
 - Confirmed the starting checkout was clean at `f7009d4`; all earlier edits were already committed before this work.
@@ -9,7 +15,7 @@
 - Remote controls now wait for the desktop's acknowledgement and resulting state. Host polling immediately publishes applied commands; both endpoints recover on foreground/network events. Applied command IDs survive for one minute to deduplicate retries. No database schema migration is needed.
 - Passed 30 Node tests, TypeScript checking, and the production Worker/client build. Extended live D1 integration tests pass for receipts, acknowledgement/state consistency, deduplication before and after acknowledgement, reconnect without replay, ordered pause/resume, authorization, validation, revocation, and script privacy.
 - Local two-tab browser checks passed: remote sentence navigation, play/pause, four rapid pause/resume cycles (519–552 ms per full cycle on localhost), and continued playback from word 18 to completion. The reader aligned at 35.95% of its viewport with the reading line configured to 36%. These timings do not measure real phone/network latency.
-- Live microphone audio, physical phone behavior, and production deployment remain unverified. The prior deployment URL is `https://teleflow-studio.codewithbro.chatgpt.site`; the current Sites connector returns `project not found` for the repository's project ID and lists no accessible Sites, so these changes have not been published.
+- Live microphone audio, physical phone behavior, and production deployment remain unverified.
 
 ## Previous validation — 2026-09-09
 
@@ -38,9 +44,7 @@ These are not claimed as passed:
 
 ## Before a public launch
 
-Use desktop Chrome on HTTPS (or localhost), allow a microphone, read the sample aloud, pause/resume, skip a phrase, improvise briefly and return. Run a 20-minute rehearsal to exercise provider timeouts. Verify denied permission recovery. Open the display window on a second monitor, enable mirror and fullscreen. Scan the QR code with a real phone on Wi-Fi and exercise navigation, speed and reconnect after locking/unlocking the phone. Check file upload and shortcuts outside the editor.
-
-The app has no login. A private Sites preview has a hosting-layer gate; use an approved public deployment or standalone Worker for anonymous access.
+Use desktop Chrome on HTTPS (or localhost), allow a microphone, read the sample aloud, pause/resume, skip a phrase, improvise briefly and return. Run a 20-minute rehearsal to exercise provider timeouts. Verify denied permission recovery. Open the display window on a second monitor, enable mirror and fullscreen. Check file upload and shortcuts outside the editor.
 
 ## Reading follow-up
 

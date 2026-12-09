@@ -21,7 +21,6 @@ import {
   Maximize,
   Minimize,
   ExternalLink,
-  Smartphone,
   Upload,
   Clipboard,
   FileText,
@@ -29,7 +28,6 @@ import {
   Keyboard,
   X,
   Check,
-  Copy,
   FlipHorizontal2,
   Timer,
   Radio,
@@ -45,15 +43,11 @@ import {
 } from "@/lib/model";
 import { tokenize, matchTranscript, sentencePosition } from "@/lib/tracking";
 import { SpeechController, speechConstructor } from "@/lib/speech";
-import { remoteRequest } from "@/lib/remote";
-import { startPolling } from "@/lib/polling";
 import { Reader } from "./reader";
-import QRCode from "qrcode";
 import Link from "next/link";
 import { randomId } from "@/lib/id";
 import { importScript } from "@/lib/import-script";
 
-type Session = { id: string; host: string; remote: string; expires: number };
 export default function Teleflow() {
   const [script, setScript] = useState(SAMPLE),
     [title, setTitle] = useState("A little more human");
@@ -67,14 +61,8 @@ export default function Teleflow() {
     [heard, setHeard] = useState("");
   const [panel, setPanel] = useState<"script" | "display">("script"),
     [clean, setClean] = useState(false),
-    [modal, setModal] = useState<"remote" | "keys" | null>(null);
-  const [supported, setSupported] = useState(true),
-    [session, setSession] = useState<Session | null>(null),
-    [remoteStatus, setRemoteStatus] = useState("Waiting for your phone"),
-    [qr, setQr] = useState(""),
-    [remoteUrl, setRemoteUrl] = useState(""),
-    [creating, setCreating] = useState(false),
-    [copied, setCopied] = useState(false);
+    [showShortcuts, setShowShortcuts] = useState(false);
+  const [supported, setSupported] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null),
     speech = useRef<SpeechController | null>(null),
     channel = useRef<BroadcastChannel | null>(null),
@@ -91,8 +79,7 @@ export default function Teleflow() {
   useLayoutEffect(() => {
     current.current = { script, settings, position, playing, count, status };
   }, [script, settings, position, playing, count, status]);
-  const [displayLink, setDisplayLink] = useState("/display"),
-    [phoneOrigin, setPhoneOrigin] = useState("");
+  const [displayLink, setDisplayLink] = useState("/display/");
   const words = useMemo(
     () => tokenize(script, settings.language),
     [script, settings.language],
@@ -226,23 +213,6 @@ export default function Teleflow() {
         "Your saved workspace could not be restored. You can still start a new script.",
       );
     }
-    try {
-      const saved = JSON.parse(
-        sessionStorage.getItem("teleflow.remote") || "null",
-      );
-      if (
-        saved &&
-        saved.expires > Date.now() &&
-        typeof saved.host === "string"
-      ) {
-        setSession(saved);
-        const url =
-          location.origin + "/remote#" + saved.id + ":" + saved.remote;
-        setRemoteUrl(url);
-        setPhoneOrigin(location.origin);
-        void QRCode.toDataURL(url, { width: 260, margin: 2 }).then(setQr);
-      }
-    } catch {}
     setSupported(!!speechConstructor());
     setReady(true);
     const C = speechConstructor();
@@ -273,14 +243,6 @@ export default function Teleflow() {
       });
     return () => speech.current?.stop();
   }, [setPositionNow, stop]);
-  useEffect(() => {
-    if (!ready) return;
-    try {
-      if (session)
-        sessionStorage.setItem("teleflow.remote", JSON.stringify(session));
-      else sessionStorage.removeItem("teleflow.remote");
-    } catch {}
-  }, [session, ready]);
   useEffect(() => {
     if (!ready) return;
     const t = setTimeout(() => {
@@ -356,11 +318,11 @@ export default function Teleflow() {
         Home: "reset",
       };
       if (e.key === "Escape") {
-        setModal(null);
+        setShowShortcuts(false);
         setClean(false);
         return;
       }
-      if (modal) return;
+      if (showShortcuts) return;
       if (e.code === "Space") {
         e.preventDefault();
         act(
@@ -378,7 +340,7 @@ export default function Teleflow() {
     };
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
-  }, [act, change, modal]);
+  }, [act, change, showShortcuts]);
   useEffect(() => {
     if (!playing) return;
     let lock: WakeLockSentinel | undefined;
@@ -408,7 +370,7 @@ export default function Teleflow() {
   }, []);
   useEffect(() => {
     displayId.current = randomId();
-    setDisplayLink("/display#" + displayId.current);
+    setDisplayLink("/display/#" + displayId.current);
     const bc = new BroadcastChannel("teleflow-display-" + displayId.current);
     channel.current = bc;
     const send = () => bc.postMessage({ type: "state", ...current.current });
@@ -434,54 +396,6 @@ export default function Teleflow() {
       status,
     });
   }, [script, settings, position, playing, count, status]);
-  useEffect(() => {
-    if (!session) return;
-    let ack = 0;
-    const polling = startPolling(
-      async (signal) => {
-        const result = await remoteRequest(
-          {
-            type: "host",
-            id: session.id,
-            token: session.host,
-            ack,
-            state: snapshot(),
-          },
-          signal,
-        );
-        if (signal.aborted) return;
-        ack = Math.max(ack, result.ack);
-        setRemoteStatus(
-          result.connected ? "Phone connected" : "Waiting for your phone",
-        );
-        let applied = false;
-        for (const cmd of result.commands) {
-          if (cmd.sequence > ack) {
-            actionRef.current(cmd.action, JSON.parse(cmd.value));
-            ack = cmd.sequence;
-            applied = true;
-          }
-        }
-        return applied;
-      },
-      (e) => {
-        setRemoteStatus(
-          e instanceof Error ? e.message : "Reconnecting remote…",
-        );
-      },
-      150,
-    );
-    const wake = () => {
-      if (document.visibilityState === "visible") polling.wake();
-    };
-    window.addEventListener("online", wake);
-    document.addEventListener("visibilitychange", wake);
-    return () => {
-      polling.stop();
-      window.removeEventListener("online", wake);
-      document.removeEventListener("visibilitychange", wake);
-    };
-  }, [session, snapshot]);
   useEffect(() => {
     const context = (
       document as unknown as {
@@ -545,7 +459,7 @@ export default function Teleflow() {
     return () => lifecycle.abort();
   }, [snapshot]);
   useEffect(() => {
-    if (!modal) return;
+    if (!showShortcuts) return;
     const previous = document.activeElement as HTMLElement;
     const handle = (e: KeyboardEvent) => {
       if (e.key !== "Tab") return;
@@ -570,7 +484,7 @@ export default function Teleflow() {
       document.removeEventListener("keydown", handle);
       previous?.focus();
     };
-  }, [modal]);
+  }, [showShortcuts]);
   const edit = (value: string) => {
     stop();
     setScript(value.slice(0, 200000));
@@ -588,51 +502,9 @@ export default function Teleflow() {
       setError(e instanceof Error ? e.message : "This file could not be read.");
     }
   };
-  const createRemote = async () => {
-    setModal("remote");
-    if (session) return;
-    setCreating(true);
-    setError("");
-    try {
-      const s = await remoteRequest({ type: "create", state: snapshot() });
-      const url = `${location.origin}/remote#${s.id}:${s.remote}`;
-      setSession(s);
-      setRemoteUrl(url);
-      setPhoneOrigin(location.origin);
-      setQr(
-        await QRCode.toDataURL(url, {
-          width: 260,
-          margin: 2,
-          color: { dark: "#151817", light: "#ffffff" },
-        }),
-      );
-    } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Could not create remote session.",
-      );
-    } finally {
-      setCreating(false);
-    }
-  };
-  const endRemote = async () => {
-    if (!session) return;
-    try {
-      await remoteRequest({
-        type: "close",
-        id: session.id,
-        token: session.host,
-      });
-      setSession(null);
-      setQr("");
-      setRemoteUrl("");
-      setModal(null);
-    } catch (e) {
-      setError(String(e));
-    }
-  };
   const popout = () => {
     popup.current = window.open(
-      "/display#" + displayId.current,
+      "/display/#" + displayId.current,
       "teleflow-" + displayId.current,
       "popup,width=1100,height=760",
     );
@@ -672,17 +544,13 @@ export default function Teleflow() {
         </div>
         <div className="top-actions">
           <button
-            onClick={() => setModal("keys")}
+            onClick={() => setShowShortcuts(true)}
             className="icon-button"
             aria-label="Keyboard shortcuts"
           >
             <Keyboard size={19} />
           </button>
           <span className="divider" />
-          <button onClick={createRemote}>
-            <Smartphone size={17} />
-            Phone remote{session && <span className="local-dot" />}
-          </button>
           <a
             className="popout-link"
             href={displayLink}
@@ -1152,11 +1020,11 @@ export default function Teleflow() {
           Exit clean view
         </button>
       )}
-      {modal && (
+      {showShortcuts && (
         <div
           className="modal-backdrop"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setModal(null);
+            if (e.target === e.currentTarget) setShowShortcuts(false);
           }}
         >
           <div
@@ -1169,147 +1037,32 @@ export default function Teleflow() {
               autoFocus
               className="modal-close icon-button"
               aria-label="Close dialog"
-              onClick={() => setModal(null)}
+              onClick={() => setShowShortcuts(false)}
             >
               <X size={20} />
             </button>
-            {modal === "remote" ? (
-              <>
-                <div className="modal-icon">
-                  <Smartphone size={25} />
+            <div className="modal-icon">
+              <Keyboard size={25} />
+            </div>
+            <h2 id="modal-title">Keep your hands in the flow.</h2>
+            <p>Shortcuts work when you’re outside the editor.</p>
+            <div className="shortcut-list">
+              {[
+                ["Space", "Play / pause"],
+                ["← / →", "Previous / next word"],
+                ["↑ / ↓", "Previous / next sentence"],
+                ["Home", "Restart script"],
+                ["M", "Mirror display"],
+                ["F", "Clean view"],
+                ["+ / −", "Adjust font size"],
+                ["Esc", "Close dialog / clean view"],
+              ].map(([key, label]) => (
+                <div key={key}>
+                  <span>{label}</span>
+                  <kbd>{key}</kbd>
                 </div>
-                <h2 id="modal-title">Your phone. Your remote.</h2>
-                <p>Scan to control this teleprompter from your phone.</p>
-                {qr ? (
-                  // QR is an in-memory data URL; no image optimization or network request.
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    className="qr"
-                    src={qr}
-                    width={228}
-                    height={228}
-                    alt="QR code for your Teleflow phone remote"
-                  />
-                ) : (
-                  <div className="qr-placeholder">
-                    {creating ? "Creating your session…" : "Unable to connect"}
-                    {!creating && (
-                      <button onClick={createRemote}>Try again</button>
-                    )}
-                  </div>
-                )}
-                <div className="remote-state">
-                  <span className="local-dot" />
-                  {remoteStatus}
-                </div>
-                {session && (
-                  <>
-                    <div className="copy-link">
-                      <input
-                        aria-label="Remote link"
-                        readOnly
-                        value={remoteUrl}
-                      />
-                      <button
-                        aria-label="Copy remote link"
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard.writeText(remoteUrl);
-                            setCopied(true);
-                            setTimeout(() => setCopied(false), 2000);
-                          } catch {
-                            setError("Select the link and copy it manually.");
-                          }
-                        }}
-                      >
-                        {copied ? <Check size={17} /> : <Copy size={17} />}
-                      </button>
-                    </div>
-                    <p className="field-help">
-                      Keep this tab open. Link expires in 12 hours. Anyone with
-                      the link can control this session.
-                    </p>
-                    {typeof location !== "undefined" &&
-                      /localhost|127\.0\.0\.1/.test(location.hostname) && (
-                        <div className="lan-address">
-                          <p className="compatibility">
-                            For a phone on the same Wi-Fi, enter your computer’s
-                            network address below. Keep this desktop tab on
-                            localhost for microphone access.
-                          </p>
-                          <label className="field">
-                            Phone-accessible address
-                            <input
-                              aria-label="Phone-accessible address"
-                              value={phoneOrigin}
-                              onChange={(e) => setPhoneOrigin(e.target.value)}
-                              placeholder="http://192.168.1.10:5173"
-                            />
-                          </label>
-                          <button
-                            onClick={async () => {
-                              try {
-                                const origin = new URL(phoneOrigin);
-                                if (
-                                  !["http:", "https:"].includes(origin.protocol)
-                                )
-                                  throw new Error();
-                                const url =
-                                  origin.origin +
-                                  "/remote#" +
-                                  session.id +
-                                  ":" +
-                                  session.remote;
-                                setRemoteUrl(url);
-                                setQr(
-                                  await QRCode.toDataURL(url, {
-                                    width: 260,
-                                    margin: 2,
-                                  }),
-                                );
-                              } catch {
-                                setError(
-                                  "Enter a valid http or https address.",
-                                );
-                              }
-                            }}
-                          >
-                            Update QR code
-                          </button>
-                        </div>
-                      )}
-                    <button className="text-button" onClick={endRemote}>
-                      End remote session
-                    </button>
-                  </>
-                )}
-              </>
-            ) : (
-              <>
-                <div className="modal-icon">
-                  <Keyboard size={25} />
-                </div>
-                <h2 id="modal-title">Keep your hands in the flow.</h2>
-                <p>Shortcuts work when you’re outside the editor.</p>
-                <div className="shortcut-list">
-                  {[
-                    ["Space", "Play / pause"],
-                    ["← / →", "Previous / next word"],
-                    ["↑ / ↓", "Previous / next sentence"],
-                    ["Home", "Restart script"],
-                    ["M", "Mirror display"],
-                    ["F", "Clean view"],
-                    ["+ / −", "Adjust font size"],
-                    ["Esc", "Close dialog / clean view"],
-                  ].map(([key, label]) => (
-                    <div key={key}>
-                      <span>{label}</span>
-                      <kbd>{key}</kbd>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
+              ))}
+            </div>
           </div>
         </div>
       )}
