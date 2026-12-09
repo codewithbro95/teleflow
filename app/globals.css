@@ -1179,3 +1179,253 @@
     opacity: 0.7;
   }
 }
+
+/* Phone remote */
+.remote-page {
+  min-height: 100dvh;
+  background: var(--well);
+  display: flex;
+  flex-direction: column;
+}
+.remote-page header,
+.remote-content {
+  width: min(100%, 500px);
+  margin-inline: auto;
+  padding-inline: clamp(16px, 5vw, 26px);
+}
+.remote-page header,
+.remote-status,
+.remote-meta,
+.remote-type,
+.remote-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.remote-page header {
+  padding-block: max(env(safe-area-inset-top), 18px) 18px;
+  border-bottom: 1px solid var(--border);
+}
+.remote-page [data-slot="badge"] {
+  border-radius: 8px;
+  gap: 7px;
+  padding: 5px 9px;
+  color: var(--soft);
+  font-size: 0.8125rem;
+  background: var(--console);
+}
+.remote-content {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding-block: 22px max(22px, env(safe-area-inset-bottom));
+}
+.connection,
+.remote-meta,
+.remote-note {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.connection[data-connected="true"] {
+  color: var(--success);
+}
+.remote-status {
+  margin: 9px 0 15px;
+  gap: 12px;
+}
+.remote-status h1 {
+  font-size: clamp(1.35rem, 6vw, 1.8rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.remote-status output {
+  font:
+    500 1rem "Geist Mono",
+    monospace;
+  color: var(--soft);
+}
+.remote-readout [data-slot="progress"] {
+  height: 5px;
+  background: var(--muted);
+}
+.remote-meta {
+  margin: 10px 0 8px;
+}
+.remote-content [data-slot="button"] {
+  touch-action: manipulation;
+}
+.remote-content .remote-play {
+  width: 100%;
+  height: 68px;
+  font-size: 1.2rem;
+  border-radius: 14px;
+  gap: 12px;
+}
+.remote-content .remote-play svg {
+  width: 21px;
+  height: 21px;
+}
+.remote-nav,
+.remote-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+.remote-nav [data-slot="button"] {
+  height: 77px;
+  flex-direction: column;
+  font-size: 0.78rem;
+  border-radius: 12px;
+}
+.remote-nav [data-slot="button"] svg {
+  width: 21px;
+  height: 21px;
+}
+.remote-options {
+  grid-template-columns: 1fr 1fr;
+}
+.remote-options [data-slot="button"] {
+  height: 46px;
+  border-radius: 10px;
+}
+.remote-settings {
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  margin-top: 8px;
+  background: var(--background);
+  gap: 18px;
+}
+.remote-settings .mode-picker [data-slot="toggle-group-item"] {
+  height: 40px;
+}
+.remote-settings [data-slot="slider"] {
+  height: 30px;
+}
+.remote-settings [data-slot="slider-thumb"] {
+  width: 20px;
+  height: 20px;
+}
+.remote-type {
+  gap: 14px;
+  font-size: 0.875rem;
+  color: var(--soft);
+  font-weight: 500;
+}
+.remote-type span {
+  margin-right: auto;
+}
+.remote-type output {
+  font-variant-numeric: tabular-nums;
+}
+.remote-note {
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+.remote-note svg {
+  width: 14px;
+  height: 14px;
+}
+@media (max-height: 740px) {
+  .remote-content {
+    gap: 10px;
+    padding-block: 15px;
+  }
+  .remote-page header {
+    padding-block: 12px;
+  }
+  .remote-content .remote-play {
+    height: 56px;
+  }
+  .remote-nav [data-slot="button"] {
+    height: 65px;
+  }
+  .remote-settings {
+    gap: 12px;
+    padding: 12px;
+  }
+}
+.phone-dialog {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pair-code,
+.pair-status,
+.pair-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.pair-code {
+  flex-direction: column;
+  min-width: 0;
+  gap: 18px;
+}
+.pair-code img,
+.reply-camera {
+  width: min(100%, clamp(238px, 40dvh, 344px));
+  aspect-ratio: 1;
+  border-radius: 12px;
+  margin-inline: auto;
+  image-rendering: pixelated;
+}
+.reply-camera {
+  object-fit: cover;
+  transform: scaleX(-1);
+  background: var(--well);
+}
+.pair-code input {
+  font:
+    0.8rem "Geist Mono",
+    monospace;
+  color: var(--soft);
+}
+.pair-actions {
+  flex-wrap: wrap;
+}
+.pair-actions button {
+  flex: 1;
+}
+.pair-status {
+  min-height: 104px;
+  color: var(--success);
+}
+.remote-page {
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.remote-page > * {
+  flex-shrink: 0;
+}
+.remote-reply {
+  gap: 19px;
+}
+.remote-reply h1 {
+  font-size: 1.4rem;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+.remote-reply p {
+  font-size: 0.925rem;
+  line-height: 1.5;
+  color: var(--soft);
+}
+.remote-reply img {
+  width: min(100%, 410px);
+}
+.remote-note {
+  text-align: center;
+}
+
+/* Snap QR modules to whole CSS pixels to keep the fine edges scannable. */
+@supports (width: round(down, 100%, 1px)) {
+  .pair-code img {
+    width: round(down, min(100%, clamp(285px, 45dvh, 393px)), var(--qr-grid));
+  }
+  .remote-reply .pair-code img {
+    width: round(down, 100%, var(--qr-grid));
+  }
+}

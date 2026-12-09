@@ -1,5 +1,13 @@
 # Teleflow validation
 
+## Browser-only phone remote — 2026-12-09
+
+- Run `npm test` for the 42 logic tests, including WebRTC description round trips, mismatched and malformed codes, rejection of media tracks, and control validation.
+- Run `npm run build` then `npm run test:routes` to check the static studio, remote and display pages.
+- With Chrome installed, serve `out/` using `python3 -m http.server 5189 --bind 127.0.0.1 --directory out` and run `npm run test:phone` in another terminal. Use `TELEFLOW_TEST_URL` to check an HTTPS deployment. Set `PAIRING_DELAY_MS=35000` to delay the reply scan.
+- The test starts two independent Chrome processes, reads the rendered QR codes, feeds a synthetic camera stream to the scanner, then pairs again by pasting a reply. It checks controls, acknowledgements, disconnect and unexpected API or third-party requests. The browser test uses one computer. Verify camera focus, local network permissions, and Wi-Fi client isolation with the actual production equipment before a live session.
+- The historical Worker and database checks below describe a retired implementation.
+
 ## Studio redesign — 2026-12-09
 
 - All 37 browser-logic tests passed, including regressions for workspace recovery, saving on page exit, subtitle imports, sentence navigation and microphone errors.

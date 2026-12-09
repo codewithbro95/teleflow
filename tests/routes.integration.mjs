@@ -6,10 +6,12 @@ const root = new URL("../out/", import.meta.url);
 const assets = new Set();
 for (const [page, text] of [
   ["index.html", "Script position"],
+  ["remote/index.html", "Preparing reply"],
   ["display/index.html", "Waiting for the studio"],
 ]) {
   const html = await readFile(new URL(page, root), "utf8");
   assert.ok(html.includes(text), page);
+  if (page === "index.html") assert.ok(html.includes("Phone remote"));
   const links = [
     ...html.matchAll(/(?:src|href)="\/(_next\/[^"]+\.(?:css|js))"/g),
   ];
@@ -41,4 +43,6 @@ for (const font of fonts) {
   const data = await readFile(new URL(font));
   assert.equal(data.toString("ascii", 0, 4), "wOF2", font);
 }
-console.log("PASS: studio, pop-out display, production bundles and fonts");
+console.log(
+  "PASS: studio, phone remote, pop-out display, production bundles and fonts",
+);

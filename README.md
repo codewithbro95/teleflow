@@ -33,6 +33,17 @@ Shortcuts outside editable fields: **Space** play/pause, **←/→** word, **↑
 
 **Pop out** opens a separate reading window. Keep the studio open; the studio owns the microphone and playback clock. BroadcastChannel synchronizes the script, settings, countdown and position locally without uploading the text. Moving the display to another monitor uses the operating system’s normal window controls.
 
+## Phone remote
+
+1. Open the deployed HTTPS studio on your computer. Connect the phone and computer to the same trusted Wi-Fi and allow local network access if asked.
+2. Select **Phone remote**, then scan the studio code with your phone’s camera. Open the link in your browser.
+3. On the computer, choose **Scan phone reply** and show the phone’s QR code to the webcam. Alternatively, copy the reply from the phone and select **Paste reply** on the computer. A shared clipboard works well.
+4. Once connected, select **Done** and keep both tabs open. Use **Phone remote → Disconnect** to end control. Refreshing either page requires a new pairing.
+
+The QR codes exchange WebRTC connection details, including temporary network addresses and certificate fingerprints. Keep them private. The studio link carries the invitation after the URL fragment marker so the web server never receives it. Camera frames are processed locally and the camera stops after scanning or leaving the scanner. The encrypted data channel carries controls, acknowledgements and playback status. Script text, speech, camera frames and microphone audio stay out of the channel.
+
+There is no signaling server, STUN/TURN relay, database or API. Both devices must be able to reach each other directly. Guest Wi-Fi, client isolation, some VPNs and different networks can block pairing. If pairing fails, allow local network access, check the network and create a fresh code. A localhost QR link only works on that computer.
+
 ## Deploy to Vercel
 
 1. In Vercel, choose **Add New → Project** and import `codewithbro95/teleflow`.

@@ -40,6 +40,7 @@ import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { Brand, Notice, Tool, timecode } from "./controls";
 import { Inspector } from "./inspector";
+import { PhoneRemote } from "./phone-remote";
 import { Shortcuts } from "./studio-dialogs";
 import { cn } from "@/lib/utils";
 import { queueSave, restoreWorkspace, workspaceKey } from "@/lib/workspace";
@@ -392,7 +393,8 @@ export default function Teleflow() {
         e.ctrlKey ||
         e.altKey ||
         e.isComposing ||
-        showShortcuts
+        showShortcuts ||
+        document.querySelector('[role="dialog"]')
       )
         return;
       if (e.key === "Escape") {
@@ -707,6 +709,7 @@ export default function Teleflow() {
               <Keyboard data-icon="inline-start" />
             </Tool>
             <Separator orientation="vertical" />
+            <PhoneRemote snapshot={snapshot} act={act} />
             <Button aria-label="Present" onClick={fullscreen}>
               <Maximize data-icon="inline-start" />
               <span>Present</span>
