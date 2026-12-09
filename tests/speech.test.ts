@@ -140,14 +140,50 @@ test("voice following continues at the next word after repeated pause/resume", (
   });
   for (let index = 0; index < words.length; index++) {
     c.resume("en-US");
-    Fake.instances
-      .at(-1)!
-      .onresult?.({
-        resultIndex: 0,
-        results: [{ isFinal: true, 0: { transcript: words[index].text } }],
-      });
+    Fake.instances.at(-1)!.onresult?.({
+      resultIndex: 0,
+      results: [{ isFinal: true, 0: { transcript: words[index].text } }],
+    });
     assert.equal(cursor, index + 1);
     c.stop();
     assert.equal(cursor, index + 1);
   }
+});
+
+test("a failing recognition constructor is reported instead of crashing playback", () => {
+  class Unavailable extends Fake {
+    constructor() {
+      super();
+      throw Error("unavailable");
+    }
+  }
+  let error = "";
+  const c = new SpeechController(Unavailable, {
+    position: () => 0,
+    transcript: () => {},
+    status: () => {},
+    fatal: (e) => (error = e),
+  });
+  c.start("en-US");
+  assert.match(error, /unavailable/);
+  c.stop();
+});
+test("a synchronous abort error cannot recurse or relaunch a stopped mic", () => {
+  class SyncAbort extends Fake {
+    abort() {
+      this.onerror?.({ error: "aborted" });
+      super.abort();
+    }
+  }
+  const c = new SpeechController(SyncAbort, {
+    position: () => 0,
+    transcript: () => {},
+    status: () => {},
+    fatal: (message) => assert.fail(message),
+  });
+  c.start("en-US");
+  const mic = Fake.instances.at(-1)!;
+  mic.onerror?.({ error: "network" });
+  assert.ok(mic.aborted);
+  c.stop();
 });

@@ -30,3 +30,25 @@ test("rejects unsupported, binary and oversized scripts", async () => {
     /200,000/,
   );
 });
+
+test("subtitle cues preserve spoken numbers and drop metadata, labels and CRLFs", async () => {
+  const vtt =
+    "WEBVTT\r\nLanguage: en\r\n\r\nNOTE internal direction\r\n\r\nintro\r\n00:01.000 --> 00:04.000\r\n2026\r\n\r\nend\r\n00:04.000 --> 00:08.000\r\n<v Jane>Rain &amp; snow.";
+  assert.equal(
+    (await importScript(new File([vtt], "show.vtt"))).text,
+    "2026\n\nRain & snow.",
+  );
+  const srt = "1\n00:00:00,000 --> 00:00:03,000\n5\n4\n3\n2\n1";
+  assert.equal(
+    (await importScript(new File([srt], "show.srt"))).text,
+    "5\n4\n3\n2\n1",
+  );
+});
+test("empty or malformed uploads cannot erase an open script", async () => {
+  for (const name of ["show.txt", "show.vtt", "show.srt"]) {
+    await assert.rejects(
+      () => importScript(new File(["  "], name)),
+      /No script/,
+    );
+  }
+});

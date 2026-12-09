@@ -1,5 +1,11 @@
 # Teleflow validation
 
+## Studio redesign — 2026-12-09
+
+- All 37 browser-logic tests passed, including regressions for workspace recovery, saving on page exit, subtitle imports, sentence navigation and microphone errors.
+- TypeScript, ESLint and the static Next.js production build passed. Run `npm run test:routes` after building to check the studio and pop-out HTML, linked JavaScript and CSS, and both local fonts.
+- Live microphone accuracy and physical second-monitor operation still require hardware testing.
+
 ## Static browser build
 
 - All 28 browser-logic tests passed. The production build exported the studio and pop-out display as static pages.

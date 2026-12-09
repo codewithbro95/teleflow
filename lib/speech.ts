@@ -56,7 +56,16 @@ export class SpeechController {
     const launch = () => {
       if (!this.wanted) return;
       this.anchors.clear();
-      const r = new this.Constructor();
+      let r: Recognition;
+      try {
+        r = new this.Constructor();
+      } catch {
+        this.stop();
+        this.callbacks.fatal(
+          "Voice recognition is unavailable. Try auto-scroll or another browser.",
+        );
+        return;
+      }
       this.recognition = r;
       r.lang = language;
       r.continuous = true;
@@ -67,7 +76,6 @@ export class SpeechController {
         clearTimeout(this.watchdog);
         this.watchdog = setTimeout(() => {
           if (alive()) {
-            r.abort();
             restart();
           }
         }, 65000);
@@ -75,6 +83,10 @@ export class SpeechController {
       const restart = () => {
         if (!alive()) return;
         this.recognition = null;
+        // An abort may synchronously emit error/end or throw on an ended session.
+        try {
+          r.abort();
+        } catch {}
         clearTimeout(this.watchdog);
         this.callbacks.status("Reconnecting microphone…");
         this.timer = setTimeout(
@@ -129,19 +141,18 @@ export class SpeechController {
           );
           return;
         }
-        r.abort();
         restart();
       };
       r.onend = restart;
       try {
         this.callbacks.status("Connecting microphone…");
         r.start();
+        if (!alive()) return;
         clearTimeout(this.watchdog);
         this.watchdog = setTimeout(
           () => {
             if (!alive()) return;
             if (started) {
-              r.abort();
               restart();
               return;
             }
@@ -152,7 +163,6 @@ export class SpeechController {
                 "The speech service did not respond. Try desktop Chrome and check microphone permissions.",
               );
             } else {
-              r.abort();
               restart();
             }
           },

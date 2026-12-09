@@ -10,6 +10,7 @@
     "build": "next build",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "test": "node --experimental-transform-types --test tests/*.test.ts",
+    "test:routes": "node tests/routes.integration.mjs",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write app lib tests"
   },

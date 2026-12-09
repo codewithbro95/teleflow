@@ -11,7 +11,13 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`. Run `npm test` for the automated browser-logic tests, or `npm run build` to generate the static site in `out/`.
+Open `http://localhost:5173`. Run `npm test` for the automated browser-logic tests. Run `npm run build` to generate the static site in `out/`, then `npm run test:routes` to verify the exported pages, bundles and fonts.
+
+## Studio
+
+New workspaces start with a one-minute newsroom script at 140 words per minute. Choose **Auto-scroll** for steady playback or **Voice follow** for speech recognition. Existing scripts and preferences are restored from this browser. Use the pencil beside the title to rename a script. Import and clipboard replacement offer one-step undo until the next edit.
+
+Click a word or drag the timeline to cue a passage. The time display is an estimate based on word position and the configured reading speed. Choose **Display** to change the reading position, type, colors, mirror, and optional speech captions. On small screens, **Script** opens the editor and display controls. **Present** hides studio controls and requests fullscreen where supported. Move the pointer or tap to reveal playback and exit controls.
 
 ## Reading
 
@@ -23,7 +29,7 @@ Tracking tolerates insertions, small omissions, repetitions and spelling errors 
 
 The current phrase lights up in the text color, with soft fading around it. Surrounding sentences remain dim. There is no boxed word highlight. Off-script speech holds position; recent matching words are required to resume. The reading line stays at an adjustable 20–60% of the viewport. New lines scroll into place over 120 ms; words on the same line do not restart the animation. Reduced-motion preferences disable the animation. Auto-scroll advances at the selected words per minute. Completion pauses automatically. Mic timeouts restart automatically; permission, missing-device and unsupported-language errors stop with actionable messages. Transient service failures use bounded exponential backoff.
 
-Shortcuts outside editable fields: **Space** play/pause, **←/→** word, **↑/↓** sentence, **Home** reset, **M** mirror, **F** clean view, **+/−** font size, **Esc** leave clean view or close dialog. In a detached display, **F** requests fullscreen. Mirror affects text only.
+Shortcuts outside editable fields: **Space** play/pause, **←/→** word, **↑/↓** sentence, **Home** reset, **M** mirror, **F** presentation view, **+/−** font size, **Esc** leave presentation view or close dialog. In a detached display, **F** requests fullscreen. Mirror affects text only.
 
 **Pop out** opens a separate reading window. Keep the studio open; the studio owns the microphone and playback clock. BroadcastChannel synchronizes the script, settings, countdown and position locally without uploading the text. Moving the display to another monitor uses the operating system’s normal window controls.
 

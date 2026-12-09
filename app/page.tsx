@@ -10,33 +10,44 @@ import {
   useState,
 } from "react";
 import {
-  Mic,
-  Play,
-  Pause,
-  ArrowLeft,
-  ArrowRight,
-  SkipBack,
-  SkipForward,
-  RotateCcw,
+  Check,
+  CloudOff,
+  ExternalLink,
+  FlipHorizontal2,
+  Keyboard,
   Maximize,
   Minimize,
-  ExternalLink,
-  Upload,
-  Clipboard,
-  FileText,
-  SlidersHorizontal,
-  Keyboard,
+  Minus,
+  PanelLeft,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  RotateCcw,
+  SkipBack,
+  SkipForward,
+  StepBack,
+  StepForward,
+  Type,
   X,
-  Check,
-  FlipHorizontal2,
-  Timer,
-  Radio,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Separator } from "@/components/ui/separator";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { Slider } from "@/components/ui/slider";
+import { Input } from "@/components/ui/input";
+import { Brand, Notice, Tool, timecode } from "./controls";
+import { Inspector } from "./inspector";
+import { Shortcuts } from "./studio-dialogs";
+import { cn } from "@/lib/utils";
+import { queueSave, restoreWorkspace, workspaceKey } from "@/lib/workspace";
 import {
   defaults,
   SAMPLE,
   safeSettings,
-  languages,
+  SAMPLE_TITLE,
   type Settings,
   type Snapshot,
   type Action,
@@ -44,26 +55,30 @@ import {
 import { tokenize, matchTranscript, sentencePosition } from "@/lib/tracking";
 import { SpeechController, speechConstructor } from "@/lib/speech";
 import { Reader } from "./reader";
-import Link from "next/link";
 import { randomId } from "@/lib/id";
-import { importScript } from "@/lib/import-script";
 
 export default function Teleflow() {
   const [script, setScript] = useState(SAMPLE),
-    [title, setTitle] = useState("A little more human");
+    [title, setTitle] = useState(SAMPLE_TITLE);
   const [settings, setSettings] = useState<Settings>(defaults),
     [position, setPosition] = useState(0),
     [playing, setPlaying] = useState(false),
     [count, setCount] = useState(0);
   const [ready, setReady] = useState(false),
-    [status, setStatus] = useState("Ready when you are"),
+    [status, setStatus] = useState("Ready"),
     [error, setError] = useState(""),
     [heard, setHeard] = useState("");
-  const [panel, setPanel] = useState<"script" | "display">("script"),
+  const [collapsed, setCollapsed] = useState(false),
+    [mobilePanel, setMobilePanel] = useState(false),
+    [renaming, setRenaming] = useState(false),
+    [saved, setSaved] = useState<"Saved" | "Saving…" | "Unsaved">("Saved"),
+    [visibleControls, setVisibleControls] = useState(true),
     [clean, setClean] = useState(false),
     [showShortcuts, setShowShortcuts] = useState(false);
   const [supported, setSupported] = useState(true);
-  const fileRef = useRef<HTMLInputElement>(null),
+  const restored = useRef(false),
+    hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
+    dialogTrigger = useRef<HTMLElement | null>(null),
     speech = useRef<SpeechController | null>(null),
     channel = useRef<BroadcastChannel | null>(null),
     popup = useRef<Window | null>(null),
@@ -79,7 +94,7 @@ export default function Teleflow() {
   useLayoutEffect(() => {
     current.current = { script, settings, position, playing, count, status };
   }, [script, settings, position, playing, count, status]);
-  const [displayLink, setDisplayLink] = useState("/display/");
+  const [displayLink, setDisplayLink] = useState("");
   const words = useMemo(
     () => tokenize(script, settings.language),
     [script, settings.language],
@@ -88,6 +103,10 @@ export default function Teleflow() {
   useLayoutEffect(() => {
     wordsRef.current = words;
   }, [words]);
+  const setPlaybackStatus = useCallback((next: string) => {
+    current.current.status = next;
+    setStatus(next);
+  }, []);
   const setPositionNow = useCallback((p: number) => {
     const n = Math.max(0, Math.min(wordsRef.current.length, p));
     current.current.position = n;
@@ -99,13 +118,27 @@ export default function Teleflow() {
     setPlaying(false);
     setCount(0);
     speech.current?.stop();
-    setStatus("Paused");
-  }, []);
-  const change = useCallback((patch: Partial<Settings>) => {
-    const next = safeSettings({ ...current.current.settings, ...patch });
-    current.current.settings = next;
-    setSettings(next);
-  }, []);
+    setPlaybackStatus("Paused");
+  }, [setPlaybackStatus]);
+  const change = useCallback(
+    (patch: Partial<Settings>) => {
+      const next = safeSettings({ ...current.current.settings, ...patch });
+      if (next.language !== current.current.settings.language) {
+        // The token indices may change even if the script did not.
+        const offset =
+          wordsRef.current[current.current.position]?.start ??
+          current.current.script.length;
+        const nextWords = tokenize(current.current.script, next.language);
+        wordsRef.current = nextWords;
+        const index = nextWords.findIndex((w) => w.end > offset);
+        setPositionNow(index < 0 ? nextWords.length : index);
+        setHeard("");
+      }
+      current.current.settings = next;
+      setSettings(next);
+    },
+    [setPositionNow],
+  );
   const beginPlayback = useCallback(() => {
     current.current.count = 0;
     current.current.playing = true;
@@ -113,8 +146,8 @@ export default function Teleflow() {
     setPlaying(true);
     if (current.current.settings.mode === "voice")
       speech.current?.resume(current.current.settings.language);
-    else setStatus("Auto-scrolling");
-  }, []);
+    else setPlaybackStatus("Auto-scrolling");
+  }, [setPlaybackStatus]);
   const start = useCallback(() => {
     if (!wordsRef.current.length) {
       setError("Add a script before starting.");
@@ -132,11 +165,11 @@ export default function Teleflow() {
     if (current.current.settings.countdown > 0) {
       setCount(current.current.settings.countdown);
       current.current.count = current.current.settings.countdown;
-      setStatus("Get ready");
+      setPlaybackStatus("Get ready");
     } else {
       beginPlayback();
     }
-  }, [setPositionNow, beginPlayback]);
+  }, [setPositionNow, beginPlayback, setPlaybackStatus]);
   const act = useCallback(
     (action: Action, value?: unknown) => {
       const c = current.current;
@@ -147,14 +180,14 @@ export default function Teleflow() {
         stop();
         setPositionNow(0);
         setHeard("");
-        setStatus("Ready when you are");
+        setPlaybackStatus("Ready");
       } else if (
         action === "back" ||
         action === "forward" ||
         action === "previous" ||
         action === "next"
       ) {
-        setPositionNow(
+        const target =
           action === "back"
             ? c.position - 1
             : action === "forward"
@@ -163,20 +196,36 @@ export default function Teleflow() {
                   wordsRef.current,
                   c.position,
                   action === "next" ? 1 : -1,
-                ),
-        );
+                );
+        setPositionNow(target);
+        if (!c.playing && !c.count && wordsRef.current.length)
+          setPlaybackStatus(
+            c.position === wordsRef.current.length
+              ? "Script complete"
+              : c.position
+                ? "Paused"
+                : "Ready",
+          );
         // Navigation invalidates the recognizer's interim-result anchor.
-        if (c.playing && c.settings.mode === "voice")
+        if (
+          c.playing &&
+          c.position < wordsRef.current.length &&
+          c.settings.mode === "voice"
+        )
           speech.current?.start(c.settings.language);
       } else if (action === "mirror") change({ mirror: !c.settings.mirror });
       else if (action === "speed") change({ speed: Number(value) });
       else if (action === "fontSize") change({ fontSize: Number(value) });
       else if (action === "mode" && (value === "voice" || value === "auto")) {
+        if (value === c.settings.mode) return;
         stop();
+        setError("");
+        setHeard("");
+        setPlaybackStatus("Ready");
         change({ mode: value });
       }
     },
-    [change, start, stop, setPositionNow],
+    [change, start, stop, setPositionNow, setPlaybackStatus],
   );
   const actionRef = useRef(act);
   useLayoutEffect(() => {
@@ -198,17 +247,14 @@ export default function Teleflow() {
   }, []);
   useEffect(() => {
     try {
-      const saved = JSON.parse(
-        localStorage.getItem("teleflow.workspace") || "null",
-      );
+      const saved = restoreWorkspace(localStorage.getItem(workspaceKey));
       if (saved) {
-        if (typeof saved.script === "string" && saved.script.length <= 200000)
-          setScript(saved.script);
-        if (typeof saved.title === "string")
-          setTitle(saved.title.slice(0, 100));
-        setSettings(safeSettings(saved.settings));
+        setScript(saved.script);
+        setTitle(saved.title);
+        setSettings(saved.settings);
       }
     } catch {
+      setSaved("Unsaved");
       setError(
         "Your saved workspace could not be restored. You can still start a new script.",
       );
@@ -235,29 +281,42 @@ export default function Teleflow() {
           );
           setPositionNow(Math.max(current.current.position, next));
         },
-        status: setStatus,
+        status: setPlaybackStatus,
         fatal: (message) => {
           stop();
           setError(message);
         },
       });
     return () => speech.current?.stop();
-  }, [setPositionNow, stop]);
+  }, [setPositionNow, stop, setPlaybackStatus]);
   useEffect(() => {
     if (!ready) return;
-    const t = setTimeout(() => {
-      try {
-        localStorage.setItem(
-          "teleflow.workspace",
-          JSON.stringify({ script, title, settings }),
-        );
-      } catch {
-        setError(
-          "Browser storage is full or unavailable. Export your script before closing.",
-        );
-      }
-    }, 350);
-    return () => clearTimeout(t);
+    if (!restored.current) {
+      restored.current = true;
+      return;
+    }
+    setSaved("Saving…");
+    const save = queueSave(
+      { script, title, settings },
+      (key, value) => localStorage.setItem(key, value),
+      (ok) => {
+        setSaved(ok ? "Saved" : "Unsaved");
+        if (!ok)
+          setError(
+            "Browser storage is full or unavailable. Export your script before closing.",
+          );
+      },
+    );
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") save.flush();
+    };
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("pagehide", save.flush);
+    return () => {
+      save.cancel();
+      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("pagehide", save.flush);
+    };
   }, [script, title, settings, ready]);
   useEffect(() => {
     if (!count) return;
@@ -279,16 +338,18 @@ export default function Teleflow() {
     return () => speech.current?.stop();
   }, [playing, settings.mode, settings.language]);
   useEffect(() => {
-    if (playing && position >= words.length) {
+    if ((playing || count) && position >= words.length) {
       stop();
       setStatus("Script complete");
     }
-  }, [position, playing, words.length, stop]);
+  }, [position, playing, count, words.length, stop]);
   useEffect(() => {
     if (!playing || settings.mode !== "auto") return;
     let previous = performance.now(),
       credit = 0;
     const timer = setInterval(() => {
+      if (!current.current.playing || current.current.settings.mode !== "auto")
+        return;
       const now = performance.now();
       credit += ((now - previous) * current.current.settings.speed) / 60000;
       previous = now;
@@ -300,16 +361,63 @@ export default function Teleflow() {
     }, 40);
     return () => clearInterval(timer);
   }, [playing, settings.mode, setPositionNow]);
+  const fullscreen = useCallback(async () => {
+    if (clean) {
+      setClean(false);
+      if (document.fullscreenElement)
+        await document.exitFullscreen().catch(() => {});
+    } else {
+      setClean(true);
+      try {
+        await document.documentElement.requestFullscreen();
+      } catch {
+        /* Inline presentation is available on mobile. */
+      }
+    }
+  }, [clean]);
+  const revealControls = useCallback(() => {
+    clearTimeout(hideTimer.current);
+    setVisibleControls(true);
+    hideTimer.current = setTimeout(() => setVisibleControls(false), 2200);
+  }, []);
+  useEffect(() => {
+    if (clean) revealControls();
+    return () => clearTimeout(hideTimer.current);
+  }, [clean, revealControls]);
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
       if (
-        (e.target as HTMLElement).closest(
-          'input,textarea,select,[contenteditable="true"],button',
-        ) &&
-        e.key !== "Escape"
+        e.defaultPrevented ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.isComposing ||
+        showShortcuts
       )
         return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "Escape") {
+        if (clean) void fullscreen();
+        else setMobilePanel(false);
+        return;
+      }
+      const target = e.target as HTMLElement;
+      if (
+        target.closest(
+          'input,textarea,select,[contenteditable="true"],[role="slider"],[role="combobox"],[role="dialog"],[role="listbox"],[role="tablist"],[role="radiogroup"]',
+        )
+      )
+        return;
+      if (
+        e.code === "Space" &&
+        target.closest("button,a") &&
+        target.matches(":focus-visible")
+      )
+        return;
+      if (
+        e.repeat &&
+        (e.code === "Space" || ["m", "f"].includes(e.key.toLowerCase()))
+      )
+        return;
       const mapping: Record<string, Action> = {
         ArrowLeft: "back",
         ArrowRight: "forward",
@@ -317,12 +425,6 @@ export default function Teleflow() {
         ArrowDown: "next",
         Home: "reset",
       };
-      if (e.key === "Escape") {
-        setShowShortcuts(false);
-        setClean(false);
-        return;
-      }
-      if (showShortcuts) return;
       if (e.code === "Space") {
         e.preventDefault();
         act(
@@ -332,7 +434,7 @@ export default function Teleflow() {
         e.preventDefault();
         act(mapping[e.key]);
       } else if (e.key.toLowerCase() === "m") act("mirror");
-      else if (e.key.toLowerCase() === "f") setClean((c) => !c);
+      else if (e.key.toLowerCase() === "f") void fullscreen();
       else if (e.key === "+" || e.key === "=")
         change({ fontSize: current.current.settings.fontSize + 2 });
       else if (e.key === "-")
@@ -340,16 +442,17 @@ export default function Teleflow() {
     };
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
-  }, [act, change, showShortcuts]);
+  }, [act, change, showShortcuts, fullscreen, clean]);
   useEffect(() => {
     if (!playing) return;
     let lock: WakeLockSentinel | undefined;
+    let disposed = false;
     const request = () => {
       if (document.visibilityState === "visible")
         navigator.wakeLock
           ?.request("screen")
           .then((l) => {
-            if (current.current.playing) lock = l;
+            if (!disposed && current.current.playing) lock = l;
             else void l.release();
           })
           .catch(() => {});
@@ -357,6 +460,7 @@ export default function Teleflow() {
     request();
     document.addEventListener("visibilitychange", request);
     return () => {
+      disposed = true;
       void lock?.release();
       document.removeEventListener("visibilitychange", request);
     };
@@ -369,7 +473,22 @@ export default function Teleflow() {
     return () => document.removeEventListener("fullscreenchange", sync);
   }, []);
   useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
     displayId.current = randomId();
+    // Refresh reconnects an existing display. A newly opened studio gets
+    // its own channel even when the browser copied the opener's session.
+    try {
+      const previous = sessionStorage.getItem("teleflow.display");
+      const nav = performance.getEntriesByType("navigation")[0] as
+        PerformanceNavigationTiming | undefined;
+      if (
+        previous &&
+        nav?.type === "reload" &&
+        /^[a-f0-9-]{36}$/.test(previous)
+      )
+        displayId.current = previous;
+      sessionStorage.setItem("teleflow.display", displayId.current);
+    } catch {}
     setDisplayLink("/display/#" + displayId.current);
     const bc = new BroadcastChannel("teleflow-display-" + displayId.current);
     channel.current = bc;
@@ -379,23 +498,28 @@ export default function Teleflow() {
       if (e.data?.type === "action")
         actionRef.current(e.data.action, e.data.value);
     };
-    const timer = setInterval(send, 1000);
+    const timer = setInterval(
+      () =>
+        bc.postMessage({
+          type: "tick",
+          position: current.current.position,
+          playing: current.current.playing,
+          count: current.current.count,
+        }),
+      1000,
+    );
     return () => {
       clearInterval(timer);
+      channel.current = null;
       bc.close();
     };
   }, []);
   useEffect(() => {
-    channel.current?.postMessage({
-      type: "state",
-      script,
-      settings,
-      position,
-      playing,
-      count,
-      status,
-    });
-  }, [script, settings, position, playing, count, status]);
+    channel.current?.postMessage({ type: "state", ...current.current });
+  }, [script, settings]);
+  useEffect(() => {
+    channel.current?.postMessage({ type: "tick", position, playing, count });
+  }, [position, playing, count]);
   useEffect(() => {
     const context = (
       document as unknown as {
@@ -458,49 +582,17 @@ export default function Teleflow() {
     ).catch(() => {});
     return () => lifecycle.abort();
   }, [snapshot]);
-  useEffect(() => {
-    if (!showShortcuts) return;
-    const previous = document.activeElement as HTMLElement;
-    const handle = (e: KeyboardEvent) => {
-      if (e.key !== "Tab") return;
-      const items = Array.from(
-        document.querySelectorAll<HTMLElement>(
-          "[role=dialog] button,[role=dialog] input,[role=dialog] a",
-        ),
-      ).filter((e) => !e.hasAttribute("disabled"));
-      if (!items.length) return;
-      const first = items[0],
-        last = items[items.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", handle);
-    return () => {
-      document.removeEventListener("keydown", handle);
-      previous?.focus();
-    };
-  }, [showShortcuts]);
-  const edit = (value: string) => {
+  const edit = (value: string, nextTitle?: string) => {
     stop();
-    setScript(value.slice(0, 200000));
+    setScript(value);
+    if (nextTitle !== undefined) setTitle(nextTitle);
+    setHeard("");
     setPositionNow(0);
-    setStatus("Ready when you are");
+    setStatus("Ready");
   };
-  const upload = async (file?: File) => {
-    if (!file) return;
-    try {
-      const imported = await importScript(file);
-      edit(imported.text);
-      setTitle(imported.title);
-      setError("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "This file could not be read.");
-    }
+  const openShortcuts = () => {
+    dialogTrigger.current = document.activeElement as HTMLElement;
+    setShowShortcuts(true);
   };
   const popout = () => {
     popup.current = window.open(
@@ -513,597 +605,335 @@ export default function Teleflow() {
         "Your browser blocked the pop-out. Allow pop-ups for Teleflow and try again.",
       );
   };
-  const fullscreen = async () => {
-    if (document.fullscreenElement) {
-      await document.exitFullscreen();
-      setClean(false);
-    } else {
-      setClean(true);
-      try {
-        await document.documentElement.requestFullscreen();
-      } catch {
-        /* Clean view also works without fullscreen permission. */
-      }
-    }
+  const seek = (n: number) => {
+    setPositionNow(n);
+    if (playing && settings.mode === "voice" && n < words.length)
+      speech.current?.start(settings.language);
+    if (!playing && !count)
+      setStatus(n >= words.length ? "Script complete" : n ? "Paused" : "Ready");
   };
-  const percent = words.length
-    ? Math.round((position / words.length) * 100)
+  const running = playing || count > 0;
+  const togglePlay = () => act(running ? "pause" : "play");
+  const playLabel = count
+    ? "Cancel countdown"
+    : playing
+      ? "Pause"
+      : position && position < words.length
+        ? "Resume"
+        : "Start";
+  const progress = words.length
+    ? Math.floor((position / words.length) * 100)
     : 0;
+  const message = error ? (
+    <Notice dismiss={() => setError("")}>{error}</Notice>
+  ) : null;
+  const playButton = (
+    <Tool
+      variant="default"
+      size="icon-lg"
+      className="play-button"
+      label={playLabel}
+      shortcut="Space"
+      disabled={!ready || !words.length}
+      onClick={togglePlay}
+    >
+      {running ? (
+        <Pause data-icon="inline-start" fill="currentColor" />
+      ) : (
+        <Play data-icon="inline-start" fill="currentColor" />
+      )}
+    </Tool>
+  );
+
   return (
-    <main className={`studio ${clean ? "clean" : ""}`}>
-      <header className="topbar">
-        <Link href="/" className="brand">
-          <span className="brand-mark">
-            <Radio size={23} />
-          </span>
-          Teleflow<span className="studio-label">STUDIO</span>
-        </Link>
-        <div className="top-note">
-          <span className="local-dot" />
-          Your words. Your pace.
-        </div>
-        <div className="top-actions">
-          <button
-            onClick={() => setShowShortcuts(true)}
-            className="icon-button"
-            aria-label="Keyboard shortcuts"
-          >
-            <Keyboard size={19} />
-          </button>
-          <span className="divider" />
-          <a
-            className="popout-link"
-            href={displayLink}
-            target="_blank"
-            rel="noopener"
-            onClick={(e) => {
-              e.preventDefault();
-              popout();
-            }}
-          >
-            <ExternalLink size={17} />
-            Pop out
-          </a>
-        </div>
-      </header>
-      <div className="workspace">
-        <aside className="sidebar">
-          <div className="panel-tabs">
-            <button
-              className={panel === "script" ? "active" : ""}
-              onClick={() => setPanel("script")}
+    <TooltipProvider delayDuration={350}>
+      <main
+        className={cn(
+          "studio",
+          clean && "clean",
+          collapsed && "collapsed",
+          mobilePanel && "panel-open",
+        )}
+      >
+        <header className="topbar">
+          <Brand />
+          <Separator orientation="vertical" />
+          <div className="project-name">
+            {renaming ? (
+              <Input
+                aria-label="Script title"
+                autoFocus
+                maxLength={100}
+                value={title}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => setTitle(e.target.value)}
+                onBlur={() => setRenaming(false)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === "Escape")
+                    e.currentTarget.blur();
+                }}
+              />
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="Rename script"
+                onClick={() => setRenaming(true)}
+              >
+                <span className="truncate">
+                  {title.trim() || "Untitled script"}
+                </span>
+                <Pencil data-icon="inline-end" />
+              </Button>
+            )}
+            <span
+              className="save-state"
+              title={saved === "Saved" ? "Saved on this device" : saved}
             >
-              <FileText size={16} />
-              Script
-            </button>
-            <button
-              className={panel === "display" ? "active" : ""}
-              onClick={() => setPanel("display")}
-            >
-              <SlidersHorizontal size={16} />
-              Display
-            </button>
-          </div>
-          {panel === "script" ? (
-            <>
-              <div className="section-title">
-                <span>YOUR SCRIPT</span>
-                <div>
-                  <button
-                    className="icon-button"
-                    aria-label="Paste script"
-                    onClick={async () => {
-                      try {
-                        edit(await navigator.clipboard.readText());
-                      } catch {
-                        setError(
-                          "Paste directly into the script editor with ⌘V or Ctrl+V.",
-                        );
-                      }
-                    }}
-                  >
-                    <Clipboard size={16} />
-                  </button>
-                  <button
-                    className="icon-button"
-                    aria-label="Upload script"
-                    onClick={() => fileRef.current?.click()}
-                  >
-                    <Upload size={16} />
-                  </button>
-                </div>
-              </div>
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".txt,.md,.srt,.vtt,text/plain,text/markdown"
-                hidden
-                onChange={(e) => {
-                  void upload(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-              <div
-                className="script-editor"
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  void upload(e.dataTransfer.files[0]);
-                }}
-              >
-                <input
-                  aria-label="Script title"
-                  value={title}
-                  maxLength={100}
-                  onChange={(e) => setTitle(e.target.value)}
-                />
-                <textarea
-                  aria-label="Your script"
-                  spellCheck={false}
-                  value={script}
-                  placeholder="Paste your script here, or drop a text file…"
-                  maxLength={200000}
-                  onChange={(e) => edit(e.target.value)}
-                />
-                <div className="editor-meta">
-                  <span>{words.length} words</span>
-                  <span>
-                    ~{Math.max(1, Math.ceil(words.length / settings.speed))} min
-                    read
-                  </span>
-                </div>
-              </div>
-              <div className="script-actions">
-                <span>
-                  <Check size={13} />
-                  Saved on this device
-                </span>
-                <button
-                  onClick={() => {
-                    const a = document.createElement("a");
-                    a.href = URL.createObjectURL(
-                      new Blob([script], { type: "text/plain" }),
-                    );
-                    a.download = (title || "Teleflow script") + ".txt";
-                    a.click();
-                    URL.revokeObjectURL(a.href);
-                  }}
-                >
-                  Export
-                </button>
-              </div>
-              <div className="section-divider" />
-              <div className="section-title">PROMPTING MODE</div>
-              <div className="mode-picker">
-                <button
-                  className={settings.mode === "voice" ? "selected" : ""}
-                  onClick={() => act("mode", "voice")}
-                >
-                  <Mic size={17} />
-                  Voice follow
-                </button>
-                <button
-                  className={settings.mode === "auto" ? "selected" : ""}
-                  onClick={() => act("mode", "auto")}
-                >
-                  <Play size={16} />
-                  Auto-scroll
-                </button>
-              </div>
-              <p className="field-help">
-                {settings.mode === "voice"
-                  ? "Speak naturally. Your script follows along."
-                  : "A steady pace, set by you."}
-              </p>
-              {!supported && settings.mode === "voice" && (
-                <p className="compatibility">
-                  Use desktop Chrome for voice follow, or choose auto-scroll.
-                </p>
-              )}
-              {settings.mode === "voice" ? (
-                <label className="field">
-                  Recognition language
-                  <select
-                    value={settings.language}
-                    onChange={(e) => change({ language: e.target.value })}
-                  >
-                    {languages.map(([code, label]) => (
-                      <option key={code} value={code}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : (
-                <Range
-                  label="Reading speed"
-                  value={settings.speed}
-                  unit="wpm"
-                  min={30}
-                  max={300}
-                  onChange={(speed) => change({ speed })}
-                />
-              )}
-              <label className="countdown-label">
-                <span>
-                  <Timer size={16} />
-                  Start countdown
-                </span>
-                <select
-                  aria-label="Start countdown"
-                  value={settings.countdown}
-                  onChange={(e) => change({ countdown: +e.target.value })}
-                >
-                  <option value={0}>Off</option>
-                  <option value={3}>3 seconds</option>
-                  <option value={5}>5 seconds</option>
-                  <option value={10}>10 seconds</option>
-                </select>
-              </label>
-              <div className="privacy-note">
-                <Mic size={14} />
-                <span>
-                  Scripts stay on your device. Voice recognition may send audio
-                  to your browser’s speech service.
-                </span>
-              </div>
-            </>
-          ) : (
-            <div className="display-settings">
-              <div className="section-title">MAKE IT YOURS</div>
-              <Range
-                label="Font size"
-                value={settings.fontSize}
-                unit="px"
-                min={24}
-                max={96}
-                onChange={(fontSize) => change({ fontSize })}
-              />
-              <label className="field">
-                Typeface
-                <select
-                  value={settings.font}
-                  onChange={(e) => change({ font: e.target.value })}
-                >
-                  <option value="sans">System sans</option>
-                  <option value="serif">Georgia</option>
-                  <option value="mono">Monospace</option>
-                  <option value="verdana">Verdana</option>
-                </select>
-              </label>
-              <Range
-                label="Text width"
-                value={settings.width}
-                unit="%"
-                min={45}
-                max={100}
-                onChange={(width) => change({ width })}
-              />
-              <Range
-                label="Reading position"
-                value={settings.line}
-                unit="%"
-                min={20}
-                max={60}
-                onChange={(line) => change({ line })}
-              />
-              <Range
-                label="Line spacing"
-                value={settings.lineHeight}
-                unit="×"
-                min={1.2}
-                max={2.2}
-                step={0.1}
-                onChange={(lineHeight) => change({ lineHeight })}
-              />
-              <div className="color-fields">
-                {(["background", "color", "highlight"] as const).map((k, i) => (
-                  <label key={k}>
-                    {["Background", "Text", "Spotlight"][i]}
-                    <input
-                      type="color"
-                      aria-label={
-                        ["Background color", "Text color", "Spotlight color"][i]
-                      }
-                      value={settings[k]}
-                      onChange={(e) => change({ [k]: e.target.value })}
-                    />
-                  </label>
-                ))}
-              </div>
-              <button
-                className={`setting-toggle ${settings.mirror ? "enabled" : ""}`}
-                aria-pressed={settings.mirror}
-                onClick={() => act("mirror")}
-              >
-                <span>
-                  <FlipHorizontal2 size={18} />
-                  Mirror display
-                </span>
-                <span className="switch" />
-              </button>
-              <p className="field-help">
-                Flip the text for a beam-splitter teleprompter.
-              </p>
-              <button
-                className={`setting-toggle ${settings.showRecognizedSpeech ? "enabled" : ""}`}
-                aria-pressed={settings.showRecognizedSpeech}
-                onClick={() =>
-                  change({
-                    showRecognizedSpeech: !settings.showRecognizedSpeech,
-                  })
-                }
-              >
-                <span>
-                  <Mic size={18} />
-                  Show recognized speech
-                </span>
-                <span className="switch" />
-              </button>
-              <p className="field-help">
-                Show what the microphone hears beneath the teleprompter.
-              </p>
-              <button
-                className="text-button"
-                onClick={() => {
-                  stop();
-                  setSettings(defaults);
-                }}
-              >
-                Restore default settings
-              </button>
-            </div>
-          )}
-          <div className="sidebar-footer">
-            <span className="mini-logo">
-              <Radio size={16} />
+              {saved === "Unsaved" ? (
+                <CloudOff />
+              ) : saved === "Saved" ? (
+                <Check />
+              ) : null}
+              {saved}
             </span>
-            Stay present. Keep flowing.
           </div>
+          <div className="top-actions">
+            <Tool
+              className="keys"
+              label="Keyboard shortcuts"
+              onClick={openShortcuts}
+            >
+              <Keyboard data-icon="inline-start" />
+            </Tool>
+            <Separator orientation="vertical" />
+            <Button aria-label="Present" onClick={fullscreen}>
+              <Maximize data-icon="inline-start" />
+              <span>Present</span>
+            </Button>
+          </div>
+        </header>
+        <aside className="sidebar" aria-label="Script and display settings">
+          <Button
+            className="close-panel"
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Close settings"
+            onClick={() => setMobilePanel(false)}
+          >
+            <X data-icon="inline-start" />
+          </Button>
+          <Inspector
+            {...{ script, title, settings, supported, edit, change }}
+            words={words.length}
+            error={setError}
+            setMode={(mode) => act("mode", mode)}
+            restore={() => {
+              stop();
+              change(defaults);
+              setStatus("Ready");
+              setError("");
+            }}
+          />
         </aside>
-        <section className="prompter-panel">
+        <section
+          className="prompter"
+          aria-label="Teleprompter"
+          onPointerMove={clean ? revealControls : undefined}
+          onPointerDown={clean ? revealControls : undefined}
+        >
           <div className="reader-toolbar">
-            <div>
-              <span className="live-dot" />
-              <span>TELEPROMPTER</span>
-              <span className="toolbar-separator">/</span>
-              <span className="script-name">{title || "Untitled script"}</span>
+            <div className="tool-cluster">
+              <Tool
+                label={collapsed ? "Show sidebar" : "Hide sidebar"}
+                className="desktop-panel"
+                onClick={() => setCollapsed((v) => !v)}
+              >
+                <PanelLeft data-icon="inline-start" />
+              </Tool>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mobile-panel"
+                onClick={() => setMobilePanel(true)}
+              >
+                <PanelLeft data-icon="inline-start" />
+                Script
+              </Button>
+              <Separator orientation="vertical" />
+              <Badge
+                variant="ghost"
+                className="status"
+                data-active={running}
+                role="status"
+              >
+                <i className="led" />
+                {!words.length ? "No script" : status}
+              </Badge>
             </div>
-            <div>
-              <button
-                className={settings.mirror ? "on icon-button" : "icon-button"}
-                onClick={() => act("mirror")}
+            <div className="tool-cluster">
+              <Button
+                size="sm"
+                variant="ghost"
                 aria-label="Mirror display"
                 aria-pressed={settings.mirror}
+                onClick={() => act("mirror")}
               >
-                <FlipHorizontal2 size={17} />
-              </button>
-              <button
-                className="icon-button"
-                onClick={fullscreen}
-                aria-label={clean ? "Exit fullscreen" : "Fullscreen"}
-              >
-                {clean ? <Minimize size={17} /> : <Maximize size={17} />}
-              </button>
+                <FlipHorizontal2 data-icon="inline-start" />
+                <span>Mirror</span>
+              </Button>
+              <Separator orientation="vertical" />
+              <Button size="sm" variant="ghost" asChild>
+                <a
+                  href={displayLink || undefined}
+                  aria-label="Pop out"
+                  target="_blank"
+                  rel="noopener"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (!displayLink)
+                      setError(
+                        "This browser cannot connect to a second display.",
+                      );
+                    else popout();
+                  }}
+                >
+                  <ExternalLink data-icon="inline-start" />
+                  <span>Pop out</span>
+                </a>
+              </Button>
             </div>
           </div>
           <Reader
-            script={script}
-            settings={settings}
-            position={position}
-            onPosition={(p) => {
-              setPositionNow(p);
-              if (playing && settings.mode === "voice")
-                speech.current?.start(settings.language);
-            }}
-            count={count}
+            {...{ script, settings, position, count }}
+            tokens={words}
+            onPosition={seek}
           />
-          <div className="reader-bottom">
-            <span className={`reading-status ${playing ? "is-live" : ""}`}>
-              {playing && settings.mode === "voice" ? (
-                <span className="audio-bars">
-                  <i />
-                  <i />
-                  <i />
-                  <i />
-                </span>
-              ) : (
-                <span className="status-dot" />
-              )}
-              {status}
-            </span>
-            <span>
-              {position} / {words.length} words
-              <span className="toolbar-separator">·</span>
-              {percent}%
-            </span>
-          </div>
-          <div className="progress-track">
-            <div style={{ width: percent + "%" }} />
-          </div>
-        </section>
-      </div>
-      <footer className="transport">
-        <div className="transport-left">
-          <span className="mode-icon">
-            {settings.mode === "voice" ? <Mic size={20} /> : <Play size={19} />}
-          </span>
-          <div>
-            <strong>
-              {settings.mode === "voice" ? "Voice follow" : "Auto-scroll"}
-            </strong>
-            <span>
-              {playing
-                ? settings.mode === "voice"
-                  ? "Following your voice"
-                  : "Keeping your pace"
-                : "Ready for your next take"}
-            </span>
-          </div>
-        </div>
-        <div className="playback">
-          <button onClick={() => act("reset")} aria-label="Reset to beginning">
-            <RotateCcw size={18} />
-          </button>
-          <span className="divider" />
-          <button
-            onClick={() => act("previous")}
-            aria-label="Previous sentence"
-          >
-            <SkipBack size={19} />
-          </button>
-          <button onClick={() => act("back")} aria-label="Previous word">
-            <ArrowLeft size={19} />
-          </button>
-          <button
-            className="play-button"
-            disabled={!ready || !words.length}
-            onClick={() => act(playing || count ? "pause" : "play")}
-          >
-            {playing || count ? (
-              <Pause size={18} fill="currentColor" />
-            ) : (
-              <Play size={18} fill="currentColor" />
+          {settings.showRecognizedSpeech &&
+            heard &&
+            playing &&
+            settings.mode === "voice" && (
+              <div className="heard-caption" title={heard}>
+                {heard}
+              </div>
             )}
-            {count ? "Cancel" : playing ? "Pause" : "Start"}
-            <kbd>space</kbd>
-          </button>
-          <button onClick={() => act("forward")} aria-label="Next word">
-            <ArrowRight size={19} />
-          </button>
-          <button onClick={() => act("next")} aria-label="Next sentence">
-            <SkipForward size={19} />
-          </button>
-        </div>
-        <div className="transport-right">
-          <button
-            aria-label="Decrease font size"
-            onClick={() => change({ fontSize: settings.fontSize - 2 })}
-          >
-            A−
-          </button>
-          <span>{settings.fontSize}px</span>
-          <button
-            aria-label="Increase font size"
-            onClick={() => change({ fontSize: settings.fontSize + 2 })}
-          >
-            A+
-          </button>
-        </div>
-      </footer>
-      {settings.showRecognizedSpeech && heard && playing && (
-        <div className="heard-caption" title={heard}>
-          Heard: {heard}
-        </div>
-      )}
-      {error && (
-        <div className="toast" role="alert">
-          <span>{error}</span>
-          <button
-            className="icon-button"
-            aria-label="Dismiss message"
-            onClick={() => setError("")}
-          >
-            <X size={18} />
-          </button>
-        </div>
-      )}
-      {clean && (
-        <button
-          className="exit-clean"
-          onClick={() => {
-            setClean(false);
-            if (document.fullscreenElement) void document.exitFullscreen();
-          }}
-        >
-          <Minimize size={17} />
-          Exit clean view
-        </button>
-      )}
-      {showShortcuts && (
-        <div
-          className="modal-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowShortcuts(false);
-          }}
-        >
-          <div
-            className="modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="modal-title"
-          >
-            <button
-              autoFocus
-              className="modal-close icon-button"
-              aria-label="Close dialog"
-              onClick={() => setShowShortcuts(false)}
-            >
-              <X size={20} />
-            </button>
-            <div className="modal-icon">
-              <Keyboard size={25} />
+          <div className="timeline">
+            <div className="timecode">
+              <span>{timecode(position, settings.speed)}</span>
+              <b>/</b>
+              {timecode(words.length, settings.speed)}
             </div>
-            <h2 id="modal-title">Keep your hands in the flow.</h2>
-            <p>Shortcuts work when you’re outside the editor.</p>
-            <div className="shortcut-list">
-              {[
-                ["Space", "Play / pause"],
-                ["← / →", "Previous / next word"],
-                ["↑ / ↓", "Previous / next sentence"],
-                ["Home", "Restart script"],
-                ["M", "Mirror display"],
-                ["F", "Clean view"],
-                ["+ / −", "Adjust font size"],
-                ["Esc", "Close dialog / clean view"],
-              ].map(([key, label]) => (
-                <div key={key}>
-                  <span>{label}</span>
-                  <kbd>{key}</kbd>
-                </div>
-              ))}
-            </div>
+            <Slider
+              aria-label="Script position"
+              aria-valuetext={position + " of " + words.length + " words"}
+              value={[position]}
+              min={0}
+              max={Math.max(1, words.length)}
+              disabled={!words.length}
+              onValueChange={([n]) => seek(n)}
+            />
+            <output>{progress}%</output>
           </div>
-        </div>
-      )}
-    </main>
-  );
-}
-export function Range({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  unit,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  unit: string;
-  onChange: (n: number) => void;
-}) {
-  return (
-    <label className="range-field">
-      <span>
-        {label}
-        <output>
-          {Number(value.toFixed(1))}
-          <small>{unit}</small>
-        </output>
-      </span>
-      <input
-        aria-label={label}
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(+e.target.value)}
-      />
-    </label>
+          <footer className="transport">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="reset"
+              aria-label="Reset to beginning"
+              onClick={() => act("reset")}
+            >
+              <RotateCcw data-icon="inline-start" />
+              <span>Reset</span>
+            </Button>
+            <div className="playback">
+              <Tool
+                label="Previous sentence"
+                shortcut="↑"
+                onClick={() => act("previous")}
+              >
+                <SkipBack data-icon="inline-start" fill="currentColor" />
+              </Tool>
+              <Tool
+                label="Previous word"
+                shortcut="←"
+                onClick={() => act("back")}
+              >
+                <StepBack data-icon="inline-start" />
+              </Tool>
+              {playButton}
+              <Tool
+                label="Next word"
+                shortcut="→"
+                onClick={() => act("forward")}
+              >
+                <StepForward data-icon="inline-start" />
+              </Tool>
+              <Tool
+                label="Next sentence"
+                shortcut="↓"
+                onClick={() => act("next")}
+              >
+                <SkipForward data-icon="inline-start" fill="currentColor" />
+              </Tool>
+            </div>
+            <div className="font-stepper">
+              <Type aria-hidden="true" />
+              <Tool
+                label="Decrease font size"
+                shortcut="−"
+                size="icon-sm"
+                disabled={settings.fontSize <= 24}
+                onClick={() => change({ fontSize: settings.fontSize - 2 })}
+              >
+                <Minus data-icon="inline-start" />
+              </Tool>
+              <output>
+                {settings.fontSize}
+                <small>px</small>
+              </output>
+              <Tool
+                label="Increase font size"
+                shortcut="+"
+                size="icon-sm"
+                disabled={settings.fontSize >= 96}
+                onClick={() => change({ fontSize: settings.fontSize + 2 })}
+              >
+                <Plus data-icon="inline-start" />
+              </Tool>
+            </div>
+          </footer>
+          {clean && (
+            <div
+              className="presentation-controls"
+              data-visible={visibleControls || !running}
+            >
+              {playButton}
+              <Button
+                variant="secondary"
+                aria-label="Exit presentation"
+                onClick={fullscreen}
+              >
+                <Minimize data-icon="inline-start" />
+                Exit
+              </Button>
+            </div>
+          )}
+        </section>
+        {error && !showShortcuts && (
+          <div className="studio-message">{message}</div>
+        )}
+        <Dialog open={showShortcuts} onOpenChange={setShowShortcuts}>
+          <DialogContent
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              dialogTrigger.current?.focus();
+            }}
+          >
+            <Shortcuts />
+            {message}
+          </DialogContent>
+        </Dialog>
+      </main>
+    </TooltipProvider>
   );
 }

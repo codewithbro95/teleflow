@@ -1,19 +1,32 @@
-export const SAMPLE = `Every great video starts with a conversation.\n\nNot a perfect performance. Not a hundred takes. Just an idea worth sharing, and the confidence to say it in your own voice.\n\nThis is your space to find that voice. Take a breath, look into the lens, and let the words come naturally.\n\nSlow down when something matters. Leave a little room for a pause. You don't have to rush to the next sentence.\n\nToday, we're making something that feels a little more human. And it starts right here, with you.`;
+export const SAMPLE_TITLE = "Evening Briefing";
+export const SAMPLE = `Good evening, and welcome to the Evening Briefing.
+
+Tonight, we’re taking a closer look at how cities are changing after dark.
+
+As the last commuters make their way home, a different kind of rush hour begins. From the first shift at the bakery to the final train out of the station, thousands of people are just starting their day.
+
+Our team spent a night with the people who keep the city moving while the rest of us sleep.
+
+We begin at the central market, where the first deliveries arrive just after midnight. By the time the sun comes up, most of the day’s work is already done.
+
+Later in the program, we’ll hear from the designers turning old railway lines into public parks, and we’ll have the latest forecast for the weekend.
+
+But first, let’s head down to the waterfront.`;
 export const defaults = {
-  mode: "voice" as "voice" | "auto",
+  mode: "auto" as "voice" | "auto",
   speed: 140,
-  fontSize: 44,
+  fontSize: 48,
   font: "sans",
   width: 84,
-  line: 36,
-  lineHeight: 1.65,
+  line: 29,
+  lineHeight: 1.36,
   mirror: false,
   showRecognizedSpeech: false,
   countdown: 3,
   language: "en-US",
-  background: "#101214",
-  color: "#f4f5f5",
-  highlight: "#b5f56b",
+  background: "#090a0d",
+  color: "#fafafa",
+  highlight: "#ffca45",
 };
 export type Settings = typeof defaults;
 export type Snapshot = {
@@ -63,6 +76,7 @@ export function safeSettings(value: unknown): Settings {
   ] as const)
     if (typeof v[key] === "number" && Number.isFinite(v[key]))
       s[key] = Math.min(max, Math.max(min, v[key] as number));
+  s.countdown = Math.round(s.countdown);
   if (v.mode === "auto" || v.mode === "voice") s.mode = v.mode;
   if (typeof v.mirror === "boolean") s.mirror = v.mirror;
   if (typeof v.showRecognizedSpeech === "boolean")

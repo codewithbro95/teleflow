@@ -231,3 +231,18 @@ test("isolated overlapping words cannot jump ahead", () => {
   assert.equal(matchTranscript(words, "performance", 7, "en-US", 7), 7);
   assert.equal(matchTranscript(words, "not", 7, "en-US", 7), 8);
 });
+
+test("previous sentence from completion returns to the last sentence", () => {
+  const script = tokenize("First line. Last line.");
+  assert.equal(sentencePosition(script, script.length, -1), 2);
+  assert.equal(sentencePosition(script, script.length, 1), script.length);
+});
+test("sentence movement works with Arabic, Hindi and CR separators", () => {
+  for (const sentence of [
+    "كيف حالك؟ بخير",
+    "आज शाम। कल",
+    "Good morning\rNext",
+  ]) {
+    assert.equal(sentencePosition(tokenize(sentence), 0, 1), 2);
+  }
+});

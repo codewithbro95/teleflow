@@ -22,14 +22,14 @@ export function tokenize(script: string, language = "en-US"): Word[] {
   for (const item of segments) {
     if (!item.isWordLike) continue;
     const between = script.slice(lastEnd, item.index);
-    if (words.length && /[.!?。！？\n]/u.test(between)) sentence++;
+    if (words.length && /[.!?。！？؟।\r\n]/u.test(between)) sentence++;
     words.push({
       text: item.segment,
       normal: normalize(item.segment),
       start: item.index,
       end: item.index + item.segment.length,
       sentence,
-      paragraph: /\n/.test(between),
+      paragraph: /[\r\n]/.test(between),
     });
     lastEnd = item.index + item.segment.length;
   }
@@ -39,6 +39,8 @@ export function similarity(a: string, b: string): number {
   if (a === b) return 1;
   if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 3)
     return 0;
+  // Bound edit-distance work for pasted URLs and very long unbroken tokens.
+  if (a.length > 128 || b.length > 128) return 0;
   let row = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
     const next = [i];
@@ -194,7 +196,11 @@ export function sentencePosition(
   direction: number,
 ) {
   if (!words.length) return 0;
-  const current = words[Math.min(cursor, words.length - 1)].sentence;
+  // The completion cursor is one past the last sentence.
+  const current =
+    cursor >= words.length
+      ? words[words.length - 1].sentence + 1
+      : words[Math.max(0, cursor)].sentence;
   const target = current + direction;
   const index = words.findIndex((w) => w.sentence >= target);
   return target < 0 ? 0 : index < 0 ? words.length : index;
