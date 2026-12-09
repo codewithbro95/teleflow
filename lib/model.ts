@@ -1,0 +1,92 @@
+export const SAMPLE = `Every great video starts with a conversation.\n\nNot a perfect performance. Not a hundred takes. Just an idea worth sharing, and the confidence to say it in your own voice.\n\nThis is your space to find that voice. Take a breath, look into the lens, and let the words come naturally.\n\nSlow down when something matters. Leave a little room for a pause. You don't have to rush to the next sentence.\n\nToday, we're making something that feels a little more human. And it starts right here, with you.`;
+export const defaults = {
+  mode: "voice" as "voice" | "auto",
+  speed: 140,
+  fontSize: 44,
+  font: "sans",
+  width: 84,
+  line: 36,
+  lineHeight: 1.65,
+  mirror: false,
+  showRecognizedSpeech: false,
+  countdown: 3,
+  language: "en-US",
+  background: "#101214",
+  color: "#f4f5f5",
+  highlight: "#b5f56b",
+};
+export type Settings = typeof defaults;
+export type Snapshot = {
+  playing: boolean;
+  position: number;
+  total: number;
+  speed: number;
+  mode: "voice" | "auto";
+  mirror: boolean;
+  fontSize: number;
+  countdown: number;
+  status: string;
+};
+export const languages = [
+  ["en-US", "English (US)"],
+  ["en-GB", "English (UK)"],
+  ["pt-PT", "Português"],
+  ["pt-BR", "Português (Brasil)"],
+  ["es-ES", "Español"],
+  ["fr-FR", "Français"],
+  ["de-DE", "Deutsch"],
+  ["it-IT", "Italiano"],
+  ["nl-NL", "Nederlands"],
+  ["pl-PL", "Polski"],
+  ["sv-SE", "Svenska"],
+  ["da-DK", "Dansk"],
+  ["nb-NO", "Norsk"],
+  ["ru-RU", "Русский"],
+  ["uk-UA", "Українська"],
+  ["ar-SA", "العربية"],
+  ["hi-IN", "हिन्दी"],
+  ["ja-JP", "日本語"],
+  ["ko-KR", "한국어"],
+  ["zh-CN", "中文"],
+];
+export function safeSettings(value: unknown): Settings {
+  const s = { ...defaults };
+  if (!value || typeof value !== "object") return s;
+  const v = value as Record<string, unknown>;
+  for (const [key, min, max] of [
+    ["speed", 30, 300],
+    ["fontSize", 24, 96],
+    ["width", 45, 100],
+    ["line", 20, 60],
+    ["lineHeight", 1.2, 2.2],
+    ["countdown", 0, 10],
+  ] as const)
+    if (typeof v[key] === "number" && Number.isFinite(v[key]))
+      s[key] = Math.min(max, Math.max(min, v[key] as number));
+  if (v.mode === "auto" || v.mode === "voice") s.mode = v.mode;
+  if (typeof v.mirror === "boolean") s.mirror = v.mirror;
+  if (typeof v.showRecognizedSpeech === "boolean")
+    s.showRecognizedSpeech = v.showRecognizedSpeech;
+  if (["sans", "serif", "mono", "verdana"].includes(v.font as string))
+    s.font = v.font as string;
+  if (languages.some(([id]) => id === v.language))
+    s.language = v.language as string;
+  for (const key of ["background", "color", "highlight"] as const)
+    if (typeof v[key] === "string" && /^#[0-9a-f]{6}$/i.test(v[key] as string))
+      s[key] = v[key] as string;
+  return s;
+}
+export const actions = [
+  "play",
+  "pause",
+  "back",
+  "forward",
+  "previous",
+  "next",
+  "reset",
+  "speed",
+  "mirror",
+  "fontSize",
+  "mode",
+] as const;
+export type Action = (typeof actions)[number];
